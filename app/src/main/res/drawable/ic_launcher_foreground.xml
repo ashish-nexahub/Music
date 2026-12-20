@@ -1,0 +1,29 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Original stylized beamed double music note with soft glass highlight -->
+    <path
+        android:fillColor="#24000000"
+        android:pathData="M45,35 C45,32.5 46.8,30.5 49.2,30 L72.5,25.5 C75,25 77,26.8 77,29.4 L77,64.5 C77,69.8 72.4,74 66.8,74 C61.8,74 58.2,70.8 58.2,66.6 C58.2,62.3 62.1,59.2 67.1,59.2 C69.1,59.2 70.9,59.7 72.3,60.6 L72.3,39.2 L49.7,43.6 L49.7,69.5 C49.7,74.8 45.1,79 39.5,79 C34.5,79 30.9,75.8 30.9,71.6 C30.9,67.3 34.8,64.2 39.8,64.2 C41.8,64.2 43.6,64.7 45,65.6 Z" />
+    <path
+        android:pathData="M44,34 C44,31.5 45.8,29.5 48.2,29 L71.5,24.5 C74,24 76,25.8 76,28.4 L76,63.5 C76,68.8 71.4,73 65.8,73 C60.8,73 57.2,69.8 57.2,65.6 C57.2,61.3 61.1,58.2 66.1,58.2 C68.1,58.2 69.9,58.7 71.3,59.6 L71.3,38.2 L48.7,42.6 L48.7,68.5 C48.7,73.8 44.1,78 38.5,78 C33.5,78 29.9,74.8 29.9,70.6 C29.9,66.3 33.8,63.2 38.8,63.2 C40.8,63.2 42.6,63.7 44,64.6 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="78"
+                android:startX="54"
+                android:startY="24"
+                android:type="linear">
+                <item android:color="#FFFFFFFF" android:offset="0.0" />
+                <item android:color="#FFE8F0FF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Inner subtle glass accent dot on beam -->
+    <path
+        android:fillColor="#40FFFFFF"
+        android:pathData="M49,33.5 L71,29.2 L71,32.5 L49,36.8 Z" />
+</vector>
