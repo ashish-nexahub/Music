@@ -2,6 +2,8 @@ package com.aurawave.music.ui.theme
 
 import android.app.Activity
 import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -10,6 +12,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -214,15 +217,30 @@ fun FigmaAmbientBackground(
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val baseBg = if (isDark) FigmaColors.DarkBg else FigmaColors.LightBg
+    val targetTopLeftGlow = if (isDark) Color(0x9971333A) else Color(0xA6F6CFB9)
+    val targetMidRightGlow = accentOverride?.copy(alpha = if (isDark) 0.30f else 0.24f)
+        ?: if (isDark) Color(0x5EBE5B37) else Color(0x8CEF946D)
+    val targetBottomGlow = if (isDark) Color(0x8C895067) else Color(0x87CE8C9B)
+
+    val topLeftGlow by animateColorAsState(
+        targetValue = targetTopLeftGlow,
+        animationSpec = tween(500),
+        label = "ambient_top_left"
+    )
+    val midRightGlow by animateColorAsState(
+        targetValue = targetMidRightGlow,
+        animationSpec = tween(650),
+        label = "ambient_mid_right"
+    )
+    val bottomGlow by animateColorAsState(
+        targetValue = targetBottomGlow,
+        animationSpec = tween(500),
+        label = "ambient_bottom"
+    )
 
     Canvas(modifier = modifier.fillMaxSize()) {
         drawRect(color = baseBg)
         if (!ambientEnabled) return@Canvas
-
-        val topLeftGlow = if (isDark) Color(0x9971333A) else Color(0xA6F6CFB9)
-        val midRightGlow = accentOverride?.copy(alpha = if (isDark) 0.30f else 0.24f)
-            ?: if (isDark) Color(0x5EBE5B37) else Color(0x8CEF946D)
-        val bottomGlow = if (isDark) Color(0x8C895067) else Color(0x87CE8C9B)
 
         drawRect(
             brush = Brush.radialGradient(

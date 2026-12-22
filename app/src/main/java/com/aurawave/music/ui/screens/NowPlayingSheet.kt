@@ -2,6 +2,9 @@ package com.aurawave.music.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -11,6 +14,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -119,6 +123,7 @@ import com.aurawave.music.ui.components.FigmaSeekSlider
 import com.aurawave.music.ui.components.GlassCircularIconButton
 import com.aurawave.music.ui.components.LiquidGlassSurface
 import com.aurawave.music.ui.components.SongArtwork
+import com.aurawave.music.ui.components.bouncePressScale
 import com.aurawave.music.ui.components.formatDuration
 import com.aurawave.music.ui.theme.FigmaAmbientBackground
 import com.aurawave.music.ui.theme.FigmaColors
@@ -393,6 +398,14 @@ fun NowPlayingSheet(
                     Spacer(Modifier.width(12.dp))
 
                     val isFav = song.id in uiState.favoriteIds
+                    val favScale by animateFloatAsState(
+                        targetValue = if (isFav) 1.12f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "fav_heart_scale"
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         GlassCircularIconButton(
                             icon = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
@@ -400,6 +413,10 @@ fun NowPlayingSheet(
                             glassEnabled = uiState.liquidGlassEnabled,
                             size = 46.dp,
                             tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = favScale
+                                scaleY = favScale
+                            },
                             onClick = { onToggleFavorite(song.id) }
                         )
                         GlassCircularIconButton(
@@ -485,9 +502,11 @@ fun NowPlayingSheet(
                         )
                     }
 
+                    val playBtnInteraction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
                             .size(70.dp)
+                            .bouncePressScale(playBtnInteraction, pressedScale = 0.90f)
                             .shadow(
                                 elevation = 14.dp,
                                 shape = CircleShape,
@@ -496,7 +515,7 @@ fun NowPlayingSheet(
                             )
                             .clip(CircleShape)
                             .background(playGrad)
-                            .clickable(onClick = onTogglePlayPause),
+                            .clickable(interactionSource = playBtnInteraction, indication = null, onClick = onTogglePlayPause),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(

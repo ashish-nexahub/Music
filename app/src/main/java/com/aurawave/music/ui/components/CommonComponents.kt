@@ -2,11 +2,21 @@ package com.aurawave.music.ui.components
 
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -216,6 +226,25 @@ fun MusicSplashOverlay(onTapSkip: () -> Unit) {
     }
 }
 
+fun Modifier.bouncePressScale(
+    interactionSource: MutableInteractionSource,
+    pressedScale: Float = 0.92f
+): Modifier = composed {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "press_bounce_scale"
+    )
+    this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
 @Composable
 fun GlassCircularIconButton(
     icon: ImageVector,
@@ -236,14 +265,16 @@ fun GlassCircularIconButton(
         else -> Color(0xFFF3E6DA)
     }
     val borderColor = if (isDark) FigmaColors.DarkCircleBtnStroke else FigmaColors.LightCircleBtnStroke
+    val interaction = remember { MutableInteractionSource() }
 
     Box(
         modifier = modifier
             .size(size)
+            .bouncePressScale(interaction, pressedScale = 0.91f)
             .clip(CircleShape)
             .background(defaultBg)
             .border(1.dp, borderColor, CircleShape)
-            .clickable(onClick = onClick),
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -602,7 +633,13 @@ fun MiniPlayerBar(
     onNext: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    val targetProgress = if (durationMs > 0L) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+    val animatedProgress by animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = tween(180),
+        label = "mini_player_progress"
+    )
+    val playBtnInteraction = remember { MutableInteractionSource() }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val playGrad = if (isDark) {
         Brush.verticalGradient(listOf(FigmaColors.DarkGradientStart, FigmaColors.DarkGradientEnd))
@@ -627,33 +664,44 @@ fun MiniPlayerBar(
                     .padding(horizontal = 10.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SongArtwork(song = song, bitmap = albumArt, size = 42.dp, cornerRadius = 10.dp)
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = song.title,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = song.artist,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                AnimatedContent(
+                    targetState = song,
+                    transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
+                    contentKey = { it.id },
+                    modifier = Modifier.weight(1f),
+                    label = "mini_track_crossfade"
+                ) { active ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SongArtwork(song = active, bitmap = albumArt, size = 42.dp, cornerRadius = 10.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = active.title,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = active.artist,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
                 Spacer(Modifier.width(8.dp))
                 Box(
                     modifier = Modifier
                         .size(44.dp)
+                        .bouncePressScale(playBtnInteraction, pressedScale = 0.88f)
                         .clip(CircleShape)
                         .background(playGrad)
-                        .clickable(onClick = onTogglePlayPause),
+                        .clickable(interactionSource = playBtnInteraction, indication = null, onClick = onTogglePlayPause),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -672,7 +720,7 @@ fun MiniPlayerBar(
                 }
             }
             LinearProgressIndicator(
-                progress = { progress },
+                progress = { animatedProgress },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(2.dp),

@@ -32,9 +32,11 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.AlertDialog
@@ -89,11 +91,14 @@ fun LibraryScreen(
     onOpenPlaylist: (Playlist) -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onDeletePlaylist: (String) -> Unit,
+    onUnhideFolder: (String) -> Unit,
+    onUnhideAllFolders: () -> Unit,
     onPlaySongs: (List<Song>, Int, String, Boolean) -> Unit,
     bottomContentPadding: Dp
 ) {
     var sortMenuOpen by remember { mutableStateOf(false) }
     var showCreatePlaylist by remember { mutableStateOf(false) }
+    var showHiddenFoldersDialog by remember { mutableStateOf(false) }
 
     val songMap = remember(uiState.allSongs) { uiState.allSongs.associateBy { it.id } }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -265,36 +270,57 @@ fun LibraryScreen(
                                 }
                             }
                             Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable(onClick = onToggleFolderTreeMode)
-                                    .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = if (uiState.folderTreeMode) Icons.Rounded.ViewAgenda else Icons.Rounded.AccountTree,
-                                    contentDescription = "Toggle Folder Tree",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = if (uiState.folderTreeMode) "Flat" else "Tree",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                                if (uiState.hiddenFolders.isNotEmpty()) {
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = { showHiddenFoldersDialog = true },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Rounded.FolderOff,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        },
+                                        label = { Text("Hidden (${uiState.hiddenFolders.size})") }
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable(onClick = onToggleFolderTreeMode)
+                                        .padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = if (uiState.folderTreeMode) Icons.Rounded.ViewAgenda else Icons.Rounded.AccountTree,
+                                        contentDescription = "Toggle Folder Tree",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = if (uiState.folderTreeMode) "Flat" else "Tree",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
                         }
                     }
 
                     if (!uiState.folderTreeMode) {
                         items(uiState.folders, key = { "lib_f_${it.path}" }) { folder ->
-                            FolderCardRow(
-                                folder = folder,
-                                isDark = isDark,
-                                onOpen = { onOpenFolder(folder) },
-                                onPlay = { onPlaySongs(folder.songs, 0, folder.name, false) }
-                            )
+                            Box(modifier = Modifier.animateItem()) {
+                                FolderCardRow(
+                                    folder = folder,
+                                    isDark = isDark,
+                                    onOpen = { onOpenFolder(folder) },
+                                    onPlay = { onPlaySongs(folder.songs, 0, folder.name, false) }
+                                )
+                            }
                         }
                     } else {
                         item {
@@ -349,22 +375,26 @@ fun LibraryScreen(
 
                         items(childDirs.entries.toList(), key = { "tree_dir_${it.key}" }) { (dirName, count) ->
                             val nextPath = if (prefix.isEmpty()) dirName else "$prefix/$dirName"
-                            FigmaLibraryCategoryCard(
-                                icon = Icons.Rounded.Folder,
-                                title = dirName,
-                                subtitle = "$count tracks in subfolders",
-                                isDark = isDark,
-                                onClick = { onNavigateTree(nextPath) }
-                            )
+                            Box(modifier = Modifier.animateItem()) {
+                                FigmaLibraryCategoryCard(
+                                    icon = Icons.Rounded.Folder,
+                                    title = dirName,
+                                    subtitle = "$count tracks in subfolders",
+                                    isDark = isDark,
+                                    onClick = { onNavigateTree(nextPath) }
+                                )
+                            }
                         }
 
                         items(directFolders, key = { "tree_leaf_${it.path}" }) { folder ->
-                            FolderCardRow(
-                                folder = folder,
-                                isDark = isDark,
-                                onOpen = { onOpenFolder(folder) },
-                                onPlay = { onPlaySongs(folder.songs, 0, folder.name, false) }
-                            )
+                            Box(modifier = Modifier.animateItem()) {
+                                FolderCardRow(
+                                    folder = folder,
+                                    isDark = isDark,
+                                    onOpen = { onOpenFolder(folder) },
+                                    onPlay = { onPlaySongs(folder.songs, 0, folder.name, false) }
+                                )
+                            }
                         }
                     }
                 }
@@ -444,6 +474,7 @@ fun LibraryScreen(
 
                         Row(
                             modifier = Modifier
+                                .animateItem()
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(cardBg)
@@ -508,6 +539,54 @@ fun LibraryScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showCreatePlaylist = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showHiddenFoldersDialog) {
+        val sortedHidden = remember(uiState.hiddenFolders) { uiState.hiddenFolders.sorted() }
+        AlertDialog(
+            onDismissRequest = { showHiddenFoldersDialog = false },
+            title = { Text("Hidden Folders (${sortedHidden.size})") },
+            text = {
+                if (sortedHidden.isEmpty()) {
+                    Text("No hidden folders.", style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        sortedHidden.forEach { folder ->
+                            val folderName = folder.trimEnd('/').substringAfterLast('/').ifBlank { folder }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(folderName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(folder, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                TextButton(onClick = {
+                                    onUnhideFolder(folder)
+                                    if (sortedHidden.size <= 1) showHiddenFoldersDialog = false
+                                }) {
+                                    Icon(Icons.Rounded.RestoreFromTrash, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Restore")
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (sortedHidden.size > 1) {
+                    TextButton(onClick = {
+                        onUnhideAllFolders()
+                        showHiddenFoldersDialog = false
+                    }) { Text("Restore All") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showHiddenFoldersDialog = false }) { Text("Close") }
             }
         )
     }

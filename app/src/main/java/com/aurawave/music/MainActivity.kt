@@ -165,10 +165,18 @@ private fun MusicAppRoot(
     var playlistTargetSong by remember { mutableStateOf<Song?>(null) }
 
     val snackbarHostState = remember { SnackbarHostState() }
-    LaunchedEffect(uiState.statusBanner) {
+    LaunchedEffect(uiState.statusBanner, uiState.undoHiddenFolderPath) {
         val msg = uiState.statusBanner
+        val undoFolder = uiState.undoHiddenFolderPath
         if (msg != null) {
-            snackbarHostState.showSnackbar(msg)
+            val result = snackbarHostState.showSnackbar(
+                message = msg,
+                actionLabel = if (undoFolder != null) "Undo" else null,
+                duration = androidx.compose.material3.SnackbarDuration.Short
+            )
+            if (result == androidx.compose.material3.SnackbarResult.ActionPerformed && undoFolder != null) {
+                viewModel.unhideFolder(undoFolder)
+            }
             viewModel.clearStatusBanner()
         }
     }
@@ -199,48 +207,66 @@ private fun MusicAppRoot(
             ) { _ ->
                 Box(modifier = Modifier.fillMaxSize()) {
                 val tabAnimMs = if (uiState.reducedMotion) 0 else if (uiState.animationIntensity == com.aurawave.music.model.AnimationIntensity.SUBTLE) 200 else 280
-                val opened = uiState.openedCollection
-                if (opened != null) {
-                    CollectionDetailScreen(
-                        detail = opened,
-                        currentSongId = uiState.currentSong?.id,
-                        isPlaying = uiState.isPlaying,
-                        favoriteIds = uiState.favoriteIds,
-                        onBack = { viewModel.openCollection(null) },
-                        onPlayAll = { shuffle ->
-                            viewModel.playQueue(opened.songs, 0, opened.title, shuffle)
-                        },
-                        onPlaySongAt = { idx ->
-                            viewModel.playQueue(opened.songs, idx, opened.title, false)
-                        },
-                        onToggleFavorite = viewModel::toggleFavorite,
-                        onPlayNext = viewModel::addToQueueNext,
-                        onAddToQueue = viewModel::appendToQueue,
-                        onAddToPlaylist = { playlistTargetSong = it },
-                        onShowInfo = { infoSong = it },
-                        onHideFolder = viewModel::hideFolder,
-                        onRemoveFromPlaylist = viewModel::removeSongFromPlaylist,
-                        bottomContentPadding = bottomPad
-                    )
-                } else {
-                    AnimatedContent(
-                        targetState = uiState.activeTab,
-                        transitionSpec = {
-                            if (tabAnimMs == 0) {
-                                fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                            } else {
-                                val fromIdx = AppTab.entries.indexOf(initialState)
-                                val toIdx = AppTab.entries.indexOf(targetState)
-                                val forward = toIdx >= fromIdx
-                                (slideInHorizontally(tween(tabAnimMs)) { if (forward) it / 8 else -it / 8 } +
-                                    fadeIn(tween(tabAnimMs)) +
-                                    scaleIn(initialScale = 0.985f, animationSpec = tween(tabAnimMs))) togetherWith
-                                    (slideOutHorizontally(tween((tabAnimMs * 0.8f).toInt())) { if (forward) -it / 10 else it / 10 } +
-                                        fadeOut(tween((tabAnimMs * 0.8f).toInt())))
-                            }
-                        },
-                        label = "main_tab_transition"
-                    ) { tab ->
+                AnimatedContent(
+                    targetState = uiState.openedCollection,
+                    transitionSpec = {
+                        if (tabAnimMs == 0) {
+                            fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                        } else if (targetState != null) {
+                            (slideInHorizontally(tween(tabAnimMs)) { it / 6 } +
+                                fadeIn(tween(tabAnimMs)) +
+                                scaleIn(initialScale = 0.98f, animationSpec = tween(tabAnimMs))) togetherWith
+                                (fadeOut(tween((tabAnimMs * 0.7f).toInt())))
+                        } else {
+                            (fadeIn(tween(tabAnimMs))) togetherWith
+                                (slideOutHorizontally(tween((tabAnimMs * 0.85f).toInt())) { it / 6 } +
+                                    fadeOut(tween((tabAnimMs * 0.85f).toInt())))
+                        }
+                    },
+                    contentKey = { detail -> detail?.let { "detail_${it.title}_${it.folderPath}_${it.userPlaylistId}" } ?: "root_tabs" },
+                    label = "collection_detail_transition"
+                ) { opened ->
+                    if (opened != null) {
+                        CollectionDetailScreen(
+                            detail = opened,
+                            currentSongId = uiState.currentSong?.id,
+                            isPlaying = uiState.isPlaying,
+                            favoriteIds = uiState.favoriteIds,
+                            onBack = { viewModel.openCollection(null) },
+                            onPlayAll = { shuffle ->
+                                viewModel.playQueue(opened.songs, 0, opened.title, shuffle)
+                            },
+                            onPlaySongAt = { idx ->
+                                viewModel.playQueue(opened.songs, idx, opened.title, false)
+                            },
+                            onToggleFavorite = viewModel::toggleFavorite,
+                            onPlayNext = viewModel::addToQueueNext,
+                            onAddToQueue = viewModel::appendToQueue,
+                            onAddToPlaylist = { playlistTargetSong = it },
+                            onShowInfo = { infoSong = it },
+                            onHideFolder = viewModel::hideFolder,
+                            onRemoveFromPlaylist = viewModel::removeSongFromPlaylist,
+                            bottomContentPadding = bottomPad
+                        )
+                    } else {
+                        AnimatedContent(
+                            targetState = uiState.activeTab,
+                            transitionSpec = {
+                                if (tabAnimMs == 0) {
+                                    fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                } else {
+                                    val fromIdx = AppTab.entries.indexOf(initialState)
+                                    val toIdx = AppTab.entries.indexOf(targetState)
+                                    val forward = toIdx >= fromIdx
+                                    (slideInHorizontally(tween(tabAnimMs)) { if (forward) it / 8 else -it / 8 } +
+                                        fadeIn(tween(tabAnimMs)) +
+                                        scaleIn(initialScale = 0.985f, animationSpec = tween(tabAnimMs))) togetherWith
+                                        (slideOutHorizontally(tween((tabAnimMs * 0.8f).toInt())) { if (forward) -it / 10 else it / 10 } +
+                                            fadeOut(tween((tabAnimMs * 0.8f).toInt())))
+                                }
+                            },
+                            label = "main_tab_transition"
+                        ) { tab ->
                         when (tab) {
                             AppTab.HOME -> HomeScreen(
                                 uiState = uiState,
@@ -316,10 +342,13 @@ private fun MusicAppRoot(
                                 onOpenPlaylist = viewModel::openPlaylist,
                                 onCreatePlaylist = { viewModel.createPlaylist(it) },
                                 onDeletePlaylist = viewModel::deletePlaylist,
+                                onUnhideFolder = viewModel::unhideFolder,
+                                onUnhideAllFolders = viewModel::unhideAllFolders,
                                 onPlaySongs = viewModel::playQueue,
                                 bottomContentPadding = bottomPad
                             )
                         }
+                    }
                     }
                 }
             }
@@ -407,9 +436,13 @@ private fun MusicAppRoot(
                 },
                 onSelectMinDuration = viewModel::setMinDurationSec,
                 onUnhideFolder = viewModel::unhideFolder,
+                onUnhideAllFolders = viewModel::unhideAllFolders,
                 onTogglePreferEmbeddedArt = viewModel::setPreferEmbeddedArtwork,
                 onSelectSortOption = viewModel::setSortOption,
                 onGenerateDemoTracks = viewModel::generateDemoTracks,
+                onCheckForUpdates = viewModel::checkForUpdates,
+                onDownloadUpdate = viewModel::downloadUpdate,
+                onInstallUpdate = viewModel::installDownloadedUpdate,
                 onClose = { viewModel.openSettingsScreen(false) },
                 bottomContentPadding = 28.dp
             )

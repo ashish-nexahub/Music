@@ -31,6 +31,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -384,7 +386,7 @@ private fun ExternalMiniPlayerOverlay(
                 .clickable(
                     interactionSource = cardInteraction,
                     indication = null,
-                    onClick = onTogglePlayPause
+                    onClick = {}
                 ),
             shape = RoundedCornerShape(28.dp),
             color = pillColor,
@@ -445,6 +447,29 @@ private fun ExternalMiniPlayerOverlay(
                 }
 
                 Spacer(Modifier.width(12.dp))
+
+                val playButtonBrush = if (isDark) {
+                    Brush.linearGradient(listOf(Color(0xFFE07D77), Color(0xFFA94D5C)))
+                } else {
+                    Brush.linearGradient(listOf(Color(0xFFC56150), Color(0xFF9C463B)))
+                }
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(playButtonBrush)
+                        .clickable(onClick = onTogglePlayPause),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Spacer(Modifier.width(8.dp))
 
                 Box(
                     modifier = Modifier

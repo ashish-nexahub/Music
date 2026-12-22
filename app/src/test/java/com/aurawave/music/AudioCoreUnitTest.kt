@@ -2,6 +2,7 @@ package com.aurawave.music
 
 import com.aurawave.music.audio.AudioEffectController
 import com.aurawave.music.audio.CrossfadeMath
+import com.aurawave.music.data.GitHubUpdateChecker
 import com.aurawave.music.data.MusicRepository
 import com.aurawave.music.model.PlaybackMode
 import com.aurawave.music.model.QueueOrderUtils
@@ -118,5 +119,15 @@ class AudioCoreUnitTest {
         val (outEnd, inEnd) = CrossfadeMath.equalPowerVolumes(1f)
         assertEquals(0f, outEnd, 0.001f)
         assertEquals(1f, inEnd, 0.001f)
+    }
+
+    @Test
+    fun updateSemver_comparesVersionsAccurately() {
+        assertTrue(GitHubUpdateChecker.isNewerVersion("v1.0.1", "1.0.0"))
+        assertTrue(GitHubUpdateChecker.isNewerVersion("1.1.0", "1.0.9"))
+        assertTrue(GitHubUpdateChecker.isNewerVersion("2.0", "1.9.5"))
+        assertFalse(GitHubUpdateChecker.isNewerVersion("v1.0.0", "1.0.0"))
+        assertFalse(GitHubUpdateChecker.isNewerVersion("0.9.9", "1.0.0"))
+        assertEquals(listOf(1, 2, 3), GitHubUpdateChecker.parseSemVerParts("v1.2.3-beta"))
     }
 }

@@ -190,19 +190,21 @@ fun SearchScreen(
                 }
             } else {
                 itemsIndexed(uiState.filteredSongs, key = { _, s -> "search_${s.id}" }) { index, song ->
-                    FigmaSongListRow(
-                        index = index,
-                        song = song,
-                        isCurrent = uiState.currentSong?.id == song.id,
-                        isFavorite = song.id in uiState.favoriteIds,
-                        onClick = { onPlaySongs(uiState.filteredSongs, index, "Search Results", false) },
-                        onToggleFavorite = { onToggleFavorite(song.id) },
-                        onPlayNext = { onPlayNext(song) },
-                        onAddToQueue = { onAddToQueue(song) },
-                        onAddToPlaylist = { onAddToPlaylist(song) },
-                        onShowInfo = { onShowInfo(song) },
-                        onHideFolder = { onHideFolder(song.folderPath) }
-                    )
+                    Box(modifier = Modifier.animateItem()) {
+                        FigmaSongListRow(
+                            index = index,
+                            song = song,
+                            isCurrent = uiState.currentSong?.id == song.id,
+                            isFavorite = song.id in uiState.favoriteIds,
+                            onClick = { onPlaySongs(uiState.filteredSongs, index, "Search Results", false) },
+                            onToggleFavorite = { onToggleFavorite(song.id) },
+                            onPlayNext = { onPlayNext(song) },
+                            onAddToQueue = { onAddToQueue(song) },
+                            onAddToPlaylist = { onAddToPlaylist(song) },
+                            onShowInfo = { onShowInfo(song) },
+                            onHideFolder = { onHideFolder(song.folderPath) }
+                        )
+                    }
                 }
             }
         }

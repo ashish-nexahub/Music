@@ -23,10 +23,12 @@ import com.aurawave.music.audio.AudioEngineHolder
 import com.aurawave.music.audio.DemoTrackGenerator
 import com.aurawave.music.audio.DolbyAtmosInspector
 import com.aurawave.music.audio.PlaybackService
+import com.aurawave.music.data.GitHubUpdateChecker
 import com.aurawave.music.data.LocalDataStore
 import com.aurawave.music.data.MusicRepository
 import com.aurawave.music.model.AnimationIntensity
 import com.aurawave.music.model.AppTab
+import com.aurawave.music.model.AppUpdateState
 import com.aurawave.music.model.ArtistGroup
 import com.aurawave.music.model.ArtworkSizeOption
 import com.aurawave.music.model.AudioTelemetrySnapshot
@@ -133,6 +135,8 @@ data class PlayerUiState(
     val animationIntensity: AnimationIntensity = AnimationIntensity.BALANCED,
     val dolbyAtmosStatus: DolbyAtmosStatus = DolbyAtmosStatus(),
     val customPresets: List<EqualizerPreset> = emptyList(),
+    val undoHiddenFolderPath: String? = null,
+    val appUpdateState: AppUpdateState = AppUpdateState.Idle,
     val statusBanner: String? = null
 )
 
@@ -441,7 +445,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application), 
     }
 
     fun clearStatusBanner() {
-        _uiState.update { it.copy(statusBanner = null) }
+        _uiState.update { it.copy(statusBanner = null, undoHiddenFolderPath = null) }
     }
 
     fun selectTab(tab: AppTab) {
@@ -599,6 +603,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application), 
                 openedCollection = if (it.openedCollection?.folderPath == folderPath) null else it.openedCollection,
                 folders = repository.groupByFolder(it.allSongs, updated),
                 artists = repository.groupByArtist(it.allSongs, updated),
+                undoHiddenFolderPath = folderPath,
                 statusBanner = "Folder hidden from library"
             )
         }
@@ -612,10 +617,108 @@ class MusicViewModel(application: Application) : AndroidViewModel(application), 
             it.copy(
                 hiddenFolders = updated,
                 folders = repository.groupByFolder(it.allSongs, updated),
-                artists = repository.groupByArtist(it.allSongs, updated)
+                artists = repository.groupByArtist(it.allSongs, updated),
+                undoHiddenFolderPath = null,
+                statusBanner = "Folder restored to library"
             )
         }
         applyFiltersAndSort()
+    }
+
+    fun unhideAllFolders() {
+        if (_uiState.value.hiddenFolders.isEmpty()) return
+        val updated = emptySet<String>()
+        store.saveHiddenFolders(updated)
+        _uiState.update {
+            it.copy(
+                hiddenFolders = updated,
+                folders = repository.groupByFolder(it.allSongs, updated),
+                artists = repository.groupByArtist(it.allSongs, updated),
+                undoHiddenFolderPath = null,
+                statusBanner = "All hidden folders restored"
+            )
+        }
+        applyFiltersAndSort()
+    }
+
+    fun checkForUpdates() {
+        if (_uiState.value.appUpdateState is AppUpdateState.Checking ||
+            _uiState.value.appUpdateState is AppUpdateState.Downloading
+        ) return
+        val currentVersion = runCatching {
+            appContext.packageManager.getPackageInfo(appContext.packageName, 0).versionName
+        }.getOrNull() ?: "1.0.0"
+
+        _uiState.update { it.copy(appUpdateState = AppUpdateState.Checking) }
+        viewModelScope.launch {
+            val result = GitHubUpdateChecker.checkLatestRelease(currentVersion)
+            _uiState.update { it.copy(appUpdateState = result) }
+        }
+    }
+
+    fun downloadUpdate() {
+        val available = _uiState.value.appUpdateState as? AppUpdateState.Available ?: return
+        _uiState.update {
+            it.copy(
+                appUpdateState = AppUpdateState.Downloading(
+                    latestVersion = available.latestVersion,
+                    progressFraction = 0f,
+                    downloadedBytes = 0L,
+                    totalBytes = available.fileSizeBytes
+                )
+            )
+        }
+        viewModelScope.launch {
+            val res = GitHubUpdateChecker.downloadApk(
+                context = appContext,
+                downloadUrl = available.downloadUrl,
+                fileName = available.fileName,
+                expectedSizeBytes = available.fileSizeBytes
+            ) { fraction, downloaded, total ->
+                _uiState.update {
+                    it.copy(
+                        appUpdateState = AppUpdateState.Downloading(
+                            latestVersion = available.latestVersion,
+                            progressFraction = fraction,
+                            downloadedBytes = downloaded,
+                            totalBytes = total
+                        )
+                    )
+                }
+            }
+            res.onSuccess { file ->
+                _uiState.update {
+                    it.copy(
+                        appUpdateState = AppUpdateState.ReadyToInstall(
+                            latestVersion = available.latestVersion,
+                            apkFilePath = file.absolutePath
+                        )
+                    )
+                }
+                installDownloadedUpdate()
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(appUpdateState = AppUpdateState.Error(err.message ?: "APK download failed"))
+                }
+            }
+        }
+    }
+
+    fun installDownloadedUpdate() {
+        val ready = _uiState.value.appUpdateState as? AppUpdateState.ReadyToInstall ?: return
+        val apkFile = java.io.File(ready.apkFilePath)
+        if (!apkFile.exists()) {
+            _uiState.update { it.copy(appUpdateState = AppUpdateState.Error("Downloaded APK missing. Please download again.")) }
+            return
+        }
+        if (GitHubUpdateChecker.needsUnknownSourcesPermission(appContext)) {
+            appContext.startActivity(GitHubUpdateChecker.buildManageUnknownSourcesIntent(appContext))
+            _uiState.update {
+                it.copy(statusBanner = "Allow 'Install unknown apps' for Music, then tap Install APK")
+            }
+            return
+        }
+        appContext.startActivity(GitHubUpdateChecker.buildInstallApkIntent(appContext, apkFile))
     }
 
     fun setMinDurationSec(seconds: Int) {
@@ -1217,6 +1320,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application), 
             .setTitle(title)
             .setArtist(artist)
             .setAlbumTitle(album)
+            .setSubtitle("$formatBadge • $sampleRateLabel")
             .setArtworkUri(artUri)
             .build()
         return MediaItem.Builder()

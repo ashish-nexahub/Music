@@ -1,5 +1,7 @@
 package com.aurawave.music.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,19 +29,27 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material.icons.rounded.Speaker
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -62,7 +72,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aurawave.music.data.GitHubUpdateChecker
 import com.aurawave.music.model.AnimationIntensity
+import com.aurawave.music.model.AppUpdateState
 import com.aurawave.music.model.ArtworkSizeOption
 import com.aurawave.music.model.AudioTelemetrySnapshot
 import com.aurawave.music.model.EqualizerPreset
@@ -102,9 +114,13 @@ fun SettingsScreen(
     onOpenFoldersTab: () -> Unit,
     onSelectMinDuration: (Int) -> Unit,
     onUnhideFolder: (String) -> Unit,
+    onUnhideAllFolders: () -> Unit,
     onTogglePreferEmbeddedArt: (Boolean) -> Unit,
     onSelectSortOption: (SortOption) -> Unit,
     onGenerateDemoTracks: () -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onDownloadUpdate: () -> Unit,
+    onInstallUpdate: () -> Unit,
     onClose: () -> Unit,
     bottomContentPadding: Dp
 ) {
@@ -501,23 +517,78 @@ fun SettingsScreen(
                     }
                 }
 
-                if (uiState.hiddenFolders.isNotEmpty()) {
-                    Text("Hidden Folders", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                    uiState.hiddenFolders.forEach { folder ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = folder,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            TextButton(onClick = { onUnhideFolder(folder) }) {
-                                Text("Restore")
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Rounded.FolderOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Hidden Folders (${uiState.hiddenFolders.size})",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    if (uiState.hiddenFolders.size > 1) {
+                        TextButton(onClick = onUnhideAllFolders) {
+                            Text("Restore All")
+                        }
+                    }
+                }
+
+                if (uiState.hiddenFolders.isEmpty()) {
+                    Text(
+                        text = "No folders hidden right now. Hide any folder in Library -> Folders or its options menu; restore them here anytime.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        uiState.hiddenFolders.sorted().forEach { folder ->
+                            val folderName = folder.trimEnd('/').substringAfterLast('/').ifBlank { folder }
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                        Text(
+                                            text = folderName,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = folder,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    OutlinedButton(onClick = { onUnhideFolder(folder) }) {
+                                        Icon(Icons.Rounded.RestoreFromTrash, null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Restore")
+                                    }
+                                }
                             }
                         }
                     }
@@ -536,10 +607,15 @@ fun SettingsScreen(
 
         // 6. ABOUT
         item {
+            val installedVersion = remember {
+                runCatching {
+                    context.packageManager.getPackageInfo(context.packageName, 0).versionName
+                }.getOrNull() ?: "1.0.0"
+            }
             SettingsCategoryCard(
                 icon = Icons.Rounded.Info,
                 title = "About",
-                subtitle = "Version, open-source licenses & privacy",
+                subtitle = "Updates, version, licenses & privacy",
                 glassEnabled = uiState.liquidGlassEnabled
             ) {
                 Row(
@@ -547,7 +623,160 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("Application", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Music v1.0.0", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Music v$installedVersion", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                }
+
+                // GitHub Release Updater Section
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.SystemUpdate,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "GitHub Updates",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+
+                        when (val upd = uiState.appUpdateState) {
+                            AppUpdateState.Idle -> {
+                                Text(
+                                    text = "Check ashish-nexahub/Music releases on GitHub for new signed APK updates.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                OutlinedButton(
+                                    onClick = onCheckForUpdates,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Check for Updates")
+                                }
+                            }
+                            AppUpdateState.Checking -> {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    Text("Checking GitHub releases...", style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                            is AppUpdateState.UpToDate -> {
+                                Text(
+                                    text = "You're up to date (Music v${upd.currentVersion}).",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                OutlinedButton(
+                                    onClick = onCheckForUpdates,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Check Again")
+                                }
+                            }
+                            is AppUpdateState.Available -> {
+                                val sizeLabel = if (upd.fileSizeBytes > 0L) {
+                                    String.format(Locale.US, " (%.1f MB)", upd.fileSizeBytes / (1024f * 1024f))
+                                } else ""
+                                Text(
+                                    text = "New Version Available: v${upd.latestVersion}$sizeLabel",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = upd.releaseNotes,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 4,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Button(
+                                    onClick = onDownloadUpdate,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Rounded.CloudDownload, null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Download & Install Update")
+                                }
+                            }
+                            is AppUpdateState.Downloading -> {
+                                val pct = (upd.progressFraction * 100f).roundToInt()
+                                Text(
+                                    text = "Downloading v${upd.latestVersion}... $pct%",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                LinearProgressIndicator(
+                                    progress = { upd.progressFraction.coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            is AppUpdateState.ReadyToInstall -> {
+                                Text(
+                                    text = "v${upd.latestVersion} downloaded and ready to install.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Button(
+                                    onClick = onInstallUpdate,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Rounded.InstallMobile, null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Install APK")
+                                }
+                            }
+                            is AppUpdateState.Error -> {
+                                Text(
+                                    text = upd.message,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = onCheckForUpdates,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Retry")
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            runCatching {
+                                                context.startActivity(
+                                                    Intent(Intent.ACTION_VIEW, Uri.parse(GitHubUpdateChecker.RELEASES_PAGE_URL))
+                                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                )
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("GitHub Page")
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 Row(
@@ -614,7 +843,7 @@ fun SettingsScreen(
             title = { Text("Privacy Information") },
             text = {
                 Text(
-                    "Music operates 100% offline. It requests zero internet permission, contains no telemetry or analytics, and processes all audio, playlists, and album art locally on your device.",
+                    "Music plays and scans your audio library 100% offline with zero telemetry, ads, or background tracking. Network access is used solely when you explicitly tap Check for Updates or Download Update in Settings to fetch public releases from GitHub (ashish-nexahub/Music).",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },

@@ -231,19 +231,21 @@ fun HomeScreen(
 
                 else -> {
                     itemsIndexed(songs, key = { _, s -> s.id }) { index, song ->
-                        SwipeableHomeSongRow(
-                            index = index,
-                            song = song,
-                            isCurrent = uiState.currentSong?.id == song.id,
-                            isFavorite = song.id in uiState.favoriteIds,
-                            onTapPlay = { onPlaySongs(songs, index, "All Songs", false) },
-                            onSwipeLeftPlayNext = { onPlayNext(song) },
-                            onSwipeRightAddQueue = { onAddToQueue(song) },
-                            onToggleFavorite = { onToggleFavorite(song.id) },
-                            onAddToPlaylist = { onAddToPlaylist(song) },
-                            onShowInfo = { onShowInfo(song) },
-                            onHideFolder = { onHideFolder(song.folderPath) }
-                        )
+                        Box(modifier = Modifier.animateItem()) {
+                            SwipeableHomeSongRow(
+                                index = index,
+                                song = song,
+                                isCurrent = uiState.currentSong?.id == song.id,
+                                isFavorite = song.id in uiState.favoriteIds,
+                                onTapPlay = { onPlaySongs(songs, index, "All Songs", false) },
+                                onSwipeLeftPlayNext = { onPlayNext(song) },
+                                onSwipeRightAddQueue = { onAddToQueue(song) },
+                                onToggleFavorite = { onToggleFavorite(song.id) },
+                                onAddToPlaylist = { onAddToPlaylist(song) },
+                                onShowInfo = { onShowInfo(song) },
+                                onHideFolder = { onHideFolder(song.folderPath) }
+                            )
+                        }
                     }
                 }
             }

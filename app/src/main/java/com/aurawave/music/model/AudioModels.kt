@@ -21,7 +21,14 @@ data class Song(
     val channelCount: Int = 2,
     val formatBadge: String = "AUDIO",
     val isLossless: Boolean = false
-)
+) {
+    val sampleRateLabel: String
+        get() = if (sampleRateHz % 1000 == 0) {
+            "${sampleRateHz / 1000} kHz"
+        } else {
+            String.format(java.util.Locale.US, "%.1f kHz", sampleRateHz / 1000f)
+        }
+}
 
 data class MusicFolder(
     val path: String,
@@ -183,6 +190,30 @@ enum class AppTab(val label: String) {
     PLAYER("Player"),
     SEARCH("Search"),
     LIBRARY("Library")
+}
+
+sealed interface AppUpdateState {
+    data object Idle : AppUpdateState
+    data object Checking : AppUpdateState
+    data class UpToDate(val currentVersion: String) : AppUpdateState
+    data class Available(
+        val latestVersion: String,
+        val releaseNotes: String,
+        val downloadUrl: String,
+        val fileName: String,
+        val fileSizeBytes: Long
+    ) : AppUpdateState
+    data class Downloading(
+        val latestVersion: String,
+        val progressFraction: Float,
+        val downloadedBytes: Long,
+        val totalBytes: Long
+    ) : AppUpdateState
+    data class ReadyToInstall(
+        val latestVersion: String,
+        val apkFilePath: String
+    ) : AppUpdateState
+    data class Error(val message: String) : AppUpdateState
 }
 
 object QueueOrderUtils {

@@ -87,7 +87,7 @@ class PlaybackService : MediaSessionService() {
             DefaultMediaNotificationProvider.Builder(this)
                 .build()
                 .apply {
-                    setSmallIcon(R.drawable.ic_launcher_foreground)
+                    setSmallIcon(R.drawable.ic_music_notification)
                 }
         )
 
@@ -121,15 +121,12 @@ class PlaybackService : MediaSessionService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
+        val shuffleCommand = SessionCommand(COMMAND_TOGGLE_SHUFFLE, Bundle.EMPTY)
         val closeCommand = SessionCommand(COMMAND_CLOSE_PLAYBACK, Bundle.EMPTY)
-        val closeButton = CommandButton.Builder(CommandButton.ICON_STOP)
-            .setDisplayName("Close")
-            .setSessionCommand(closeCommand)
-            .build()
 
         mediaSession = MediaSession.Builder(this, activePlayer)
             .setSessionActivity(sessionActivityIntent)
-            .setCustomLayout(listOf(closeButton))
+            .setCustomLayout(buildNotificationCustomLayout(activePlayer.shuffleModeEnabled))
             .setCallback(object : MediaSession.Callback {
                 override fun onConnect(
                     session: MediaSession,
@@ -137,6 +134,7 @@ class PlaybackService : MediaSessionService() {
                 ): MediaSession.ConnectionResult {
                     val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
                         .buildUpon()
+                        .add(shuffleCommand)
                         .add(closeCommand)
                         .build()
                     return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
@@ -150,9 +148,17 @@ class PlaybackService : MediaSessionService() {
                     customCommand: SessionCommand,
                     args: Bundle
                 ): ListenableFuture<SessionResult> {
-                    if (customCommand.customAction == COMMAND_CLOSE_PLAYBACK) {
-                        stopPlaybackAndClose()
-                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                    when (customCommand.customAction) {
+                        COMMAND_TOGGLE_SHUFFLE -> {
+                            val nextShuffle = !activePlayer.shuffleModeEnabled
+                            activePlayer.shuffleModeEnabled = nextShuffle
+                            mediaSession?.setCustomLayout(buildNotificationCustomLayout(nextShuffle))
+                            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                        }
+                        COMMAND_CLOSE_PLAYBACK -> {
+                            stopPlaybackAndClose()
+                            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                        }
                     }
                     return super.onCustomCommand(session, controller, customCommand, args)
                 }
@@ -203,7 +209,7 @@ class PlaybackService : MediaSessionService() {
             }
         }
         val notification = NotificationCompat.Builder(this, channelId)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_music_notification)
             .setContentTitle("Music")
             .setContentText("Preparing external audio...")
             .setSilent(true)
@@ -282,9 +288,20 @@ class PlaybackService : MediaSessionService() {
             }
         }
 
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (mediaItem != null) {
+                enrichActiveItemNotificationArtwork()
+            }
+        }
+
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+            mediaSession?.setCustomLayout(buildNotificationCustomLayout(shuffleModeEnabled))
+        }
+
         override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
             if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
                 cancelCrossfade()
+                enrichActiveItemNotificationArtwork()
             }
         }
 
@@ -515,15 +532,31 @@ class PlaybackService : MediaSessionService() {
                         activePlayer.getMediaItemAt(idx).localConfiguration?.uri == song.uri
                     ) {
                         val existing = activePlayer.getMediaItemAt(idx)
+                        val artworkBytes = withContext(Dispatchers.IO) {
+                            NotificationArtworkHelper.resolveArtworkData(
+                                context = this@PlaybackService,
+                                title = song.title,
+                                artist = song.artist,
+                                album = song.album,
+                                audioUri = song.uri,
+                                albumArtUri = null
+                            )
+                        }
                         val enrichedMeta = MediaMetadata.Builder()
                             .setTitle(song.title)
                             .setArtist(song.artist)
                             .setAlbumTitle(song.album)
+                            .setSubtitle("${song.formatBadge} • ${song.sampleRateLabel}")
+                            .setArtworkData(artworkBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
                             .build()
                         val updatedItem = existing.buildUpon()
                             .setMediaMetadata(enrichedMeta)
                             .build()
-                        activePlayer.replaceMediaItem(idx, updatedItem)
+                        if (idx < activePlayer.mediaItemCount &&
+                            activePlayer.getMediaItemAt(idx).localConfiguration?.uri == song.uri
+                        ) {
+                            activePlayer.replaceMediaItem(idx, updatedItem)
+                        }
                     }
                 }
             }
@@ -610,6 +643,63 @@ class PlaybackService : MediaSessionService() {
         )
     }
 
+    private fun buildNotificationCustomLayout(shuffleEnabled: Boolean): List<CommandButton> {
+        val shuffleIcon = if (shuffleEnabled) {
+            CommandButton.ICON_SHUFFLE_ON
+        } else {
+            CommandButton.ICON_SHUFFLE_OFF
+        }
+        val shuffleButton = CommandButton.Builder(shuffleIcon)
+            .setDisplayName(if (shuffleEnabled) "Shuffle On" else "Shuffle Off")
+            .setSessionCommand(SessionCommand(COMMAND_TOGGLE_SHUFFLE, Bundle.EMPTY))
+            .build()
+        val closeButton = CommandButton.Builder(CommandButton.ICON_STOP)
+            .setDisplayName("Close")
+            .setSessionCommand(SessionCommand(COMMAND_CLOSE_PLAYBACK, Bundle.EMPTY))
+            .build()
+        return listOf(shuffleButton, closeButton)
+    }
+
+    private fun enrichActiveItemNotificationArtwork() {
+        val idx = activePlayer.currentMediaItemIndex
+        if (idx == C.INDEX_UNSET || idx >= activePlayer.mediaItemCount) return
+        val item = activePlayer.getMediaItemAt(idx)
+        val existingMeta = item.mediaMetadata
+        if (existingMeta.artworkData != null) return
+
+        val mediaId = item.mediaId
+        val audioUri = item.localConfiguration?.uri
+        val albumArtUri = existingMeta.artworkUri
+        val title = existingMeta.title?.toString().orEmpty()
+        val artist = existingMeta.artist?.toString().orEmpty()
+        val album = existingMeta.albumTitle?.toString().orEmpty()
+
+        serviceScope.launch {
+            val artworkBytes = withContext(Dispatchers.IO) {
+                NotificationArtworkHelper.resolveArtworkData(
+                    context = this@PlaybackService,
+                    title = title,
+                    artist = artist,
+                    album = album,
+                    audioUri = audioUri,
+                    albumArtUri = albumArtUri
+                )
+            }
+            if (idx < activePlayer.mediaItemCount) {
+                val latest = activePlayer.getMediaItemAt(idx)
+                if (latest.mediaId == mediaId && latest.mediaMetadata.artworkData == null) {
+                    val updatedMeta = latest.mediaMetadata.buildUpon()
+                        .setArtworkData(artworkBytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                        .build()
+                    activePlayer.replaceMediaItem(
+                        idx,
+                        latest.buildUpon().setMediaMetadata(updatedMeta).build()
+                    )
+                }
+            }
+        }
+    }
+
     private fun stopPlaybackAndClose() {
         cancelCrossfade()
         activePlayer.pause()
@@ -646,5 +736,6 @@ class PlaybackService : MediaSessionService() {
         const val EXTRA_MIME_TYPE = "extra_mime_type"
         const val EXTRA_EXTERNAL_URIS = "extra_external_uris"
         const val COMMAND_CLOSE_PLAYBACK = "com.aurawave.music.CLOSE_PLAYBACK"
+        const val COMMAND_TOGGLE_SHUFFLE = "com.aurawave.music.TOGGLE_SHUFFLE"
     }
 }

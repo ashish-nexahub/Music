@@ -1,10 +1,12 @@
 package com.aurawave.music.audio
 
 import android.media.audiofx.BassBoost
+import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.PresetReverb
 import android.media.audiofx.Virtualizer
+import android.os.Build
 import android.util.Log
 import com.aurawave.music.model.EqualizerPreset
 import com.aurawave.music.model.EqualizerState
@@ -25,6 +27,7 @@ class AudioEffectController {
     private var virtualizer: Virtualizer? = null
     private var presetReverb: PresetReverb? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var dynamicsProcessing: DynamicsProcessing? = null
 
     private var latestState: EqualizerState = EqualizerState()
 
@@ -102,6 +105,38 @@ class AudioEffectController {
             Log.w("AuraWaveEQ", "LoudnessEnhancer unavailable: ${t.message}")
         }
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                val config = DynamicsProcessing.Config.Builder(
+                    DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+                    2,
+                    false,
+                    0,
+                    false,
+                    0,
+                    false,
+                    0,
+                    true
+                ).apply {
+                    setLimiterAllChannelsTo(
+                        DynamicsProcessing.Limiter(
+                            true,
+                            true,
+                            0,
+                            2f,
+                            60f,
+                            6f,
+                            -0.8f,
+                            0f
+                        )
+                    )
+                }.build()
+                dynamicsProcessing = DynamicsProcessing(0, audioSessionId, config)
+            } catch (t: Throwable) {
+                Log.w("AuraWaveEQ", "DynamicsProcessing mastering limiter unavailable: ${t.message}")
+            }
+        }
+
         applyState(resolvedState)
         return latestState
     }
@@ -172,6 +207,14 @@ class AudioEffectController {
         } catch (t: Throwable) {
             Log.w("AuraWaveEQ", "Error applying LoudnessEnhancer: ${t.message}")
         }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                dynamicsProcessing?.enabled = enabled
+            } catch (t: Throwable) {
+                Log.w("AuraWaveEQ", "Error toggling DynamicsProcessing limiter: ${t.message}")
+            }
+        }
     }
 
     fun applyPresetToState(preset: EqualizerPreset, current: EqualizerState): EqualizerState {
@@ -200,11 +243,15 @@ class AudioEffectController {
         try { virtualizer?.release() } catch (_: Throwable) {}
         try { presetReverb?.release() } catch (_: Throwable) {}
         try { loudnessEnhancer?.release() } catch (_: Throwable) {}
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try { dynamicsProcessing?.release() } catch (_: Throwable) {}
+        }
         equalizer = null
         bassBoost = null
         virtualizer = null
         presetReverb = null
         loudnessEnhancer = null
+        dynamicsProcessing = null
         currentSessionId = 0
     }
 
