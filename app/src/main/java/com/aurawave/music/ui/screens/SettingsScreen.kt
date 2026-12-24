@@ -202,7 +202,7 @@ fun SettingsScreen(
                         SettingsActionRow(
                             icon = if (uiState.themeMode == ThemeMode.DARK) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
                             title = "Theme",
-                            subtitle = "${uiState.themeMode.label} Mode • Google Sans",
+                            subtitle = "${uiState.themeMode.label} • Google Sans",
                             trailingContent = {
                                 SettingsStatePillButton(
                                     label = uiState.themeMode.label,
@@ -764,7 +764,7 @@ private fun SettingsStatePillButton(
     onClick: () -> Unit
 ) {
     val bg = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
-    val fg = if (enabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+    val fg = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
     Box(
         modifier = Modifier
             .clip(CircleShape)
