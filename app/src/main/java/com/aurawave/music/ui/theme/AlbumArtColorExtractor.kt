@@ -3,14 +3,57 @@ package com.aurawave.music.ui.theme
 import android.graphics.Bitmap
 import android.graphics.Color
 import com.aurawave.music.model.DynamicArtPalette
+import com.aurawave.music.model.Song
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Extracts a vibrant accent color and deep atmospheric gradient colors from album art
- * without external dependencies so Now Playing and adaptive themes respond to each track.
+ * Extracts a primary vibrant accent color and secondary complementary glow tones from album art
+ * (or deterministic track artwork palette) to power YouTube-inspired Ambient Light.
  */
 object AlbumArtColorExtractor {
+
+    fun extractForSong(song: Song?, bitmap: Bitmap?): DynamicArtPalette {
+        if (bitmap != null && bitmap.width > 0 && bitmap.height > 0) {
+            return extract(bitmap)
+        }
+        return fallbackForSong(song)
+    }
+
+    fun fallbackForSong(song: Song?): DynamicArtPalette {
+        val seed = abs((song?.title?.hashCode() ?: 0) + (song?.artist?.hashCode() ?: 0))
+        return fallbackForSeed(seed)
+    }
+
+    fun fallbackForSeed(seed: Int): DynamicArtPalette {
+        return when (abs(seed) % 4) {
+            0 -> DynamicArtPalette(
+                primaryHex = 0xFFFA234F,
+                glowTopHex = 0xFF9333EA,
+                glowMidHex = 0xFFFB7185,
+                glowBottomHex = 0xFF220B17
+            )
+            1 -> DynamicArtPalette(
+                primaryHex = 0xFFFF5E7E,
+                glowTopHex = 0xFFFB7185,
+                glowMidHex = 0xFFF43F5E,
+                glowBottomHex = 0xFF2D0F18
+            )
+            2 -> DynamicArtPalette(
+                primaryHex = 0xFF3B82F6,
+                glowTopHex = 0xFF6366F1,
+                glowMidHex = 0xFF06B6D4,
+                glowBottomHex = 0xFF0F172A
+            )
+            else -> DynamicArtPalette(
+                primaryHex = 0xFFEC4899,
+                glowTopHex = 0xFFF59E0B,
+                glowMidHex = 0xFFFB7185,
+                glowBottomHex = 0xFF27121E
+            )
+        }
+    }
 
     fun extract(bitmap: Bitmap?): DynamicArtPalette {
         if (bitmap == null || bitmap.width == 0 || bitmap.height == 0) {
@@ -86,19 +129,43 @@ object AlbumArtColorExtractor {
             return DynamicArtPalette()
         }
 
+        var secondBucket = -1
+        var secondWeight = 0f
+        for (i in 0 until 12) {
+            val dist = minOf(abs(i - bestBucket), 12 - abs(i - bestBucket))
+            if (dist >= 2 && hueWeights[i] > secondWeight) {
+                secondWeight = hueWeights[i]
+                secondBucket = i
+            }
+        }
+
         Color.colorToHSV(baseColor, hsv)
-        // Brighten accent for crisp interactive buttons on dark surfaces
+        // Brighten accent & secondary complementary glow for lush YouTube-style ambient halo
         val accentColor = Color.HSVToColor(
             floatArrayOf(hsv[0], max(hsv[1], 0.65f).coerceAtMost(0.92f), max(hsv[2], 0.85f))
         )
-        val glowTop = Color.HSVToColor(
-            floatArrayOf(hsv[0], (hsv[1] * 0.85f).coerceIn(0.45f, 0.85f), 0.48f)
-        )
+        val glowTop = if (secondBucket >= 0 && secondWeight > 0.3f) {
+            val sw = hueWeights[secondBucket]
+            val secRgb = Color.rgb(
+                (hueR[secondBucket] / sw).roundToInt().coerceIn(0, 255),
+                (hueG[secondBucket] / sw).roundToInt().coerceIn(0, 255),
+                (hueB[secondBucket] / sw).roundToInt().coerceIn(0, 255)
+            )
+            val secHsv = FloatArray(3)
+            Color.colorToHSV(secRgb, secHsv)
+            Color.HSVToColor(
+                floatArrayOf(secHsv[0], max(secHsv[1], 0.62f).coerceAtMost(0.92f), max(secHsv[2], 0.78f))
+            )
+        } else {
+            Color.HSVToColor(
+                floatArrayOf((hsv[0] + 28f) % 360f, (hsv[1] * 0.88f).coerceIn(0.50f, 0.90f), 0.74f)
+            )
+        }
         val glowMid = Color.HSVToColor(
-            floatArrayOf(hsv[0], (hsv[1] * 0.78f).coerceIn(0.40f, 0.78f), 0.24f)
+            floatArrayOf((hsv[0] + 340f) % 360f, (hsv[1] * 0.82f).coerceIn(0.45f, 0.85f), 0.62f)
         )
         val glowBottom = Color.HSVToColor(
-            floatArrayOf(hsv[0], 0.35f, 0.08f)
+            floatArrayOf(hsv[0], 0.35f, 0.12f)
         )
 
         return DynamicArtPalette(

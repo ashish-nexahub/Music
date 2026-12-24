@@ -979,7 +979,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application), 
         viewModelScope.launch {
             val art = repository.loadAlbumArt(song, _uiState.value.preferEmbeddedArtwork)
             val palette = withContext(Dispatchers.Default) {
-                AlbumArtColorExtractor.extract(art)
+                AlbumArtColorExtractor.extractForSong(song, art)
             }
             if (_uiState.value.currentSong?.id == song.id) {
                 _uiState.update {

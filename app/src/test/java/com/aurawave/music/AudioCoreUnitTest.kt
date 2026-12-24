@@ -6,6 +6,7 @@ import com.aurawave.music.data.GitHubUpdateChecker
 import com.aurawave.music.data.MusicRepository
 import com.aurawave.music.model.PlaybackMode
 import com.aurawave.music.model.QueueOrderUtils
+import com.aurawave.music.ui.theme.AlbumArtColorExtractor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -129,5 +130,12 @@ class AudioCoreUnitTest {
         assertFalse(GitHubUpdateChecker.isNewerVersion("v1.0.0", "1.0.0"))
         assertFalse(GitHubUpdateChecker.isNewerVersion("0.9.9", "1.0.0"))
         assertEquals(listOf(1, 2, 3), GitHubUpdateChecker.parseSemVerParts("v1.2.3-beta"))
+    }
+
+    @Test
+    fun albumArtPalette_generatesDiverseSeedPalettes() {
+        val palettes = (0..3).map { AlbumArtColorExtractor.fallbackForSeed(it) }
+        assertEquals(4, palettes.map { it.primaryHex }.toSet().size)
+        assertTrue(palettes.all { it.primaryHex != it.glowTopHex })
     }
 }

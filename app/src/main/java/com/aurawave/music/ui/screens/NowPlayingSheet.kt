@@ -44,8 +44,10 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DirectionsCar
@@ -129,6 +131,7 @@ import com.aurawave.music.ui.theme.FigmaAmbientBackground
 import com.aurawave.music.ui.theme.FigmaColors
 import com.aurawave.music.ui.theme.MonoMetaStyle
 import com.aurawave.music.ui.theme.MonoNumericStyle
+import com.aurawave.music.ui.theme.YouTubeAmbientHalo
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -161,7 +164,8 @@ fun NowPlayingSheet(
     onJumpToQueueIndex: (Int) -> Unit,
     onRemoveFromQueue: (Int) -> Unit,
     onMoveQueueItem: (Int, Int) -> Unit,
-    onSetDrivingMode: (Boolean) -> Unit
+    onSetDrivingMode: (Boolean) -> Unit,
+    onToggleAmbientLighting: (Boolean) -> Unit
 ) {
     val song = uiState.currentSong
 
@@ -219,7 +223,8 @@ fun NowPlayingSheet(
     Box(modifier = Modifier.fillMaxSize()) {
         FigmaAmbientBackground(
             ambientEnabled = ambientEnabled,
-            accentOverride = if (song != null) Color(uiState.artPalette.primaryHex) else null
+            accentOverride = if (song != null) Color(uiState.artPalette.primaryHex) else null,
+            secondaryOverride = if (song != null) Color(uiState.artPalette.glowTopHex) else null
         )
 
         Column(
@@ -319,42 +324,57 @@ fun NowPlayingSheet(
                         .fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    val artFraction = if (uiState.artworkSize == ArtworkSizeOption.COMPACT) 0.78f else 0.96f
+                    val artFraction = if (uiState.artworkSize == ArtworkSizeOption.COMPACT) 0.78f else 0.94f
                     val boundedSide = minOf(maxWidth * artFraction, maxHeight - 8.dp).coerceAtLeast(160.dp)
-                    AnimatedContent(
-                        targetState = song.id,
-                        transitionSpec = {
-                            if (uiState.reducedMotion) {
-                                fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                            } else {
-                                (fadeIn(tween(animDuration)) + scaleIn(
-                                    initialScale = 0.97f,
-                                    animationSpec = tween(animDuration)
-                                )) togetherWith fadeOut(tween((animDuration * 0.65f).toInt()))
-                            }
-                        },
-                        label = "artwork_transition"
-                    ) { _ ->
-                        Box(
-                            modifier = Modifier
-                                .size(boundedSide)
-                                .shadow(
-                                    elevation = 18.dp,
-                                    shape = RoundedCornerShape(22.dp),
-                                    ambientColor = Color(0x45250B11),
-                                    spotColor = Color(0x45250B11)
+                    val bassEnergy = remember(telemetry.spectrumBands) {
+                        telemetry.spectrumBands.take(3).average().toFloat()
+                    }
+                    Box(contentAlignment = Alignment.Center) {
+                        YouTubeAmbientHalo(
+                            enabled = ambientEnabled,
+                            isPlaying = uiState.isPlaying,
+                            reducedMotion = uiState.reducedMotion,
+                            primaryColor = Color(uiState.artPalette.primaryHex),
+                            secondaryColor = Color(uiState.artPalette.glowTopHex),
+                            tertiaryColor = Color(uiState.artPalette.glowMidHex),
+                            bassEnergy = bassEnergy,
+                            modifier = Modifier.requiredSize(boundedSide + 148.dp)
+                        )
+                        AnimatedContent(
+                            targetState = song.id,
+                            transitionSpec = {
+                                if (uiState.reducedMotion) {
+                                    fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                } else {
+                                    (fadeIn(tween(animDuration)) + scaleIn(
+                                        initialScale = 0.97f,
+                                        animationSpec = tween(animDuration)
+                                    )) togetherWith fadeOut(tween((animDuration * 0.65f).toInt()))
+                                }
+                            },
+                            label = "artwork_transition"
+                        ) { _ ->
+                            Box(
+                                modifier = Modifier
+                                    .size(boundedSide)
+                                    .shadow(
+                                        elevation = if (ambientEnabled) 22.dp else 18.dp,
+                                        shape = RoundedCornerShape(22.dp),
+                                        ambientColor = if (ambientEnabled) Color(uiState.artPalette.primaryHex).copy(alpha = 0.45f) else Color(0x45250B11),
+                                        spotColor = if (ambientEnabled) Color(uiState.artPalette.primaryHex).copy(alpha = 0.45f) else Color(0x45250B11)
+                                    )
+                                    .clip(RoundedCornerShape(22.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                SongArtwork(
+                                    song = song,
+                                    bitmap = uiState.currentAlbumArt,
+                                    size = boundedSide,
+                                    cornerRadius = 22.dp,
+                                    edgeFade = uiState.artworkEdgeFade,
+                                    modifier = Modifier.fillMaxSize()
                                 )
-                                .clip(RoundedCornerShape(22.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            SongArtwork(
-                                song = song,
-                                bitmap = uiState.currentAlbumArt,
-                                size = boundedSide,
-                                cornerRadius = 22.dp,
-                                edgeFade = uiState.artworkEdgeFade,
-                                modifier = Modifier.fillMaxSize()
-                            )
+                            }
                         }
                     }
                 }
@@ -638,42 +658,59 @@ fun NowPlayingSheet(
                     }
                 }
 
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    val sleepLabel = when {
-                        uiState.sleepTimer.active && uiState.sleepTimer.endOfTrackMode -> "End"
-                        uiState.sleepTimer.active -> formatDuration(uiState.sleepTimer.remainingMs)
-                        else -> "Sleep"
-                    }
-                    UtilityPill(Icons.Rounded.Bedtime, sleepLabel, uiState.sleepTimer.active) {
-                        showMoreOptionsSheet = false
-                        showSleepDialog = true
-                    }
-                    UtilityPill(
-                        Icons.Rounded.Speed,
-                        if (uiState.playbackSpeed == 1f) "1.0x" else String.format(Locale.US, "%.2gx", uiState.playbackSpeed),
-                        uiState.playbackSpeed != 1f
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
-                        showMoreOptionsSheet = false
-                        showSpeedDialog = true
+                        val sleepLabel = when {
+                            uiState.sleepTimer.active && uiState.sleepTimer.endOfTrackMode -> "End"
+                            uiState.sleepTimer.active -> formatDuration(uiState.sleepTimer.remainingMs)
+                            else -> "Sleep"
+                        }
+                        UtilityPill(Icons.Rounded.Bedtime, sleepLabel, uiState.sleepTimer.active) {
+                            showMoreOptionsSheet = false
+                            showSleepDialog = true
+                        }
+                        UtilityPill(
+                            Icons.Rounded.Speed,
+                            if (uiState.playbackSpeed == 1f) "1.0x" else String.format(Locale.US, "%.2gx", uiState.playbackSpeed),
+                            uiState.playbackSpeed != 1f
+                        ) {
+                            showMoreOptionsSheet = false
+                            showSpeedDialog = true
+                        }
+                        UtilityPill(
+                            Icons.Rounded.GraphicEq,
+                            "EQ",
+                            eqState.enabled && eqState.activePresetId != "flat"
+                        ) {
+                            showMoreOptionsSheet = false
+                            showQuickEqSheet = true
+                        }
                     }
-                    UtilityPill(
-                        Icons.Rounded.GraphicEq,
-                        "EQ",
-                        eqState.enabled && eqState.activePresetId != "flat"
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
-                        showMoreOptionsSheet = false
-                        showQuickEqSheet = true
-                    }
-                    UtilityPill(Icons.Rounded.DirectionsCar, "Drive", false) {
-                        showMoreOptionsSheet = false
-                        onSetDrivingMode(true)
-                    }
-                    UtilityPill(Icons.Rounded.Settings, "Settings", false) {
-                        showMoreOptionsSheet = false
-                        onOpenSettings()
+                        UtilityPill(
+                            Icons.Rounded.AutoAwesome,
+                            "Ambient",
+                            uiState.ambientLightingEnabled
+                        ) {
+                            onToggleAmbientLighting(!uiState.ambientLightingEnabled)
+                        }
+                        UtilityPill(Icons.Rounded.DirectionsCar, "Drive", false) {
+                            showMoreOptionsSheet = false
+                            onSetDrivingMode(true)
+                        }
+                        UtilityPill(Icons.Rounded.Settings, "Settings", false) {
+                            showMoreOptionsSheet = false
+                            onOpenSettings()
+                        }
                     }
                 }
             }

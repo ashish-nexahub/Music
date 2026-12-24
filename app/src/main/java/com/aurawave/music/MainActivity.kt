@@ -311,7 +311,8 @@ private fun MusicAppRoot(
                                 onJumpToQueueIndex = viewModel::jumpToQueueIndex,
                                 onRemoveFromQueue = viewModel::removeFromQueue,
                                 onMoveQueueItem = viewModel::moveQueueItem,
-                                onSetDrivingMode = viewModel::setDrivingMode
+                                onSetDrivingMode = viewModel::setDrivingMode,
+                                onToggleAmbientLighting = viewModel::setAmbientLightingEnabled
                             )
 
                             AppTab.SEARCH -> SearchScreen(
